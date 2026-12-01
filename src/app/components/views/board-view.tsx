@@ -7,6 +7,7 @@ import {getSprints} from '@/services/sprints';
 import { getAdoConfig, getAdoFeatures, getAdoLinks, getWorkTypes, DEFAULT_CARD_TYPES,
   type AdoFeature, type AdoBoardLink, type ProjectWorkTypes } from '@/services/ado';
 import type { Board, Card, Epic } from '@/services/types';
+import { filtrarPorHierarquia } from '@/app/components/board/hierarchy';
 import { useState, useEffect, useMemo } from 'react';
 import { Plus, Bot } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -249,12 +250,10 @@ export function BoardView() {
     let result = tasks;
     if (selectedEpicIds.length > 0) result = result.filter(t => selectedEpicIds.includes('no_epic') && !t.epic_id ? true : t.epic_id && selectedEpicIds.includes(t.epic_id));
     if (selectedSprintIds.length > 0) result = result.filter(t => selectedSprintIds.includes('no_sprint') && !t.sprint_id ? true : t.sprint_id && selectedSprintIds.includes(t.sprint_id));
-    if (workTypes?.feature && filterFeature) result = result.filter(card => card.feature_id === filterFeature);
-    if (workTypes?.board && filterAdoBoard) result = result.filter(card => {
-      if (card.epic_id) return epics.find(epic => epic.id === card.epic_id)?.ado_board_link_id === filterAdoBoard;
-      return (card.ado_board_link_id || (boardAdoLinks.length === 1 ? boardAdoLinks[0].id : null)) === filterAdoBoard;
+    result = filtrarPorHierarquia(result, {
+      workTypes, feature: filterFeature, adoBoard: filterAdoBoard, cardType: filterCardType,
+      epics, boardLinks: boardAdoLinks,
     });
-    if (filterCardType) result = result.filter(card => (card.card_type || 'feature') === filterCardType);
     const priorityOrder: any = { 'High': 3, 'Medium': 2, 'Low': 1 };
     return [...result].sort((a, b) => (priorityOrder[b.priority as string] || 0) - (priorityOrder[a.priority as string] || 0));
   }, [tasks, selectedEpicIds, selectedSprintIds, workTypes, filterFeature,

@@ -81,6 +81,12 @@ export const getAdoLinks = async (id: string) => {
 export const saveAdoLink = (id: string, data: Omit<AdoBoardLink, 'id'>, linkId?: string) =>
   linkId ? api.patch(`${linksPath(id)}/${linkId}`, data) : api.post(linksPath(id), data);
 export const deleteAdoLink = (id: string, linkId: string) => api.delete(`${linksPath(id)}/${linkId}`);
+/** Estados (System.State) do tipo de work item, lidos do ADO pela API (SNA-RD-234a). */
+export const getAdoStates = async (id: string, workItemType: AdoBoardLink['card_work_item_type']) => {
+  const { data } = await api.get<string[]>(`${adoPath(id)}/work-item-states`,
+    { params: { work_item_type: workItemType } });
+  return Array.isArray(data) ? data : [];
+};
 export const getWorkTypes = async (id: string) => {
   const { data } = await api.get<WorkTypesStatus>(typesPath(id));
   if (!Array.isArray(data?.card_types) || !data.usage) {

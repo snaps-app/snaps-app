@@ -4,12 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectAdoPanel } from './project-ado';
 import { ProjectWorkTypesPanel } from './project-work-types';
 import * as ado from '@/services/ado';
-import { getProjectBoards } from '@/services/boards';
+import { getBoard, getProjectBoards } from '@/services/boards';
 
 vi.mock('@/services/ado', async importOriginal => ({
   ...(await importOriginal<typeof import('@/services/ado')>()),
   getAdoConfig: vi.fn(), getAdoStatus: vi.fn(), getAdoLinks: vi.fn(), getAdoAreas: vi.fn(),
-  runAdoSync: vi.fn(), getWorkTypes: vi.fn(), saveWorkTypes: vi.fn(),
+  runAdoSync: vi.fn(), getWorkTypes: vi.fn(), saveWorkTypes: vi.fn(), getAdoStates: vi.fn(), saveAdoLink: vi.fn(),
 }));
 vi.mock('@/services/boards', () => ({ getProjectBoards: vi.fn(), getBoard: vi.fn() }));
 
@@ -33,6 +33,8 @@ beforeEach(() => {
   vi.mocked(getProjectBoards).mockResolvedValue([]);
   vi.mocked(ado.runAdoSync).mockResolvedValue({ status: 202 } as Awaited<ReturnType<typeof ado.runAdoSync>>);
   vi.mocked(ado.getWorkTypes).mockResolvedValue(workTypes);
+  vi.mocked(ado.getAdoStates).mockResolvedValue(['New', 'Active', 'Resolved', 'Closed']);
+  vi.mocked(ado.saveAdoLink).mockResolvedValue({ status: 201 } as Awaited<ReturnType<typeof ado.saveAdoLink>>);
   vi.mocked(ado.saveWorkTypes).mockImplementation(async (_, changes) => ({ ...workTypes, ...changes }));
 });
 afterEach(cleanup);
@@ -75,5 +77,30 @@ describe('Azure DevOps project settings', () => {
       feature: false, board: false, card_types: [{ key: 'spike', label: 'Spike', color: 'teal' }],
     }));
     expect(within(screen.getByRole('list')).getByText('Spike')).toBeVisible();
+  });
+
+  it('vínculo N:N: tipo sugerido pelo processo, estados do ADO e coluna sem estado bloqueia (SNA-RD-234)', async () => {
+    vi.mocked(ado.getAdoConfig).mockResolvedValue({ ...config, process_template: 'agile' });
+    vi.mocked(getProjectBoards).mockResolvedValue([{ id: 'b1', name: 'Roadmap' }] as Awaited<ReturnType<typeof getProjectBoards>>);
+    vi.mocked(getBoard).mockResolvedValue({ id: 'b1', name: 'Roadmap', columns: [
+      { id: 'todo', title: 'To Do' }, { id: 'done', title: 'Done' }] } as Awaited<ReturnType<typeof getBoard>>);
+    vi.mocked(ado.getAdoAreas).mockResolvedValue({ area_paths: ['Proj\X'], teams: ['X'] });
+    const user = userEvent.setup();
+    render(<ProjectAdoPanel projectId="p1" canManage />);
+    await screen.findByRole('option', { name: 'Roadmap' });
+    await user.selectOptions(screen.getByRole('combobox', { name: /snaps board/i }), 'b1');
+    await user.selectOptions(screen.getByRole('combobox', { name: /ado area path/i }), 'Proj\X');
+    expect(screen.getByRole('combobox', { name: /card work item type/i })).toHaveValue('User Story');
+    await waitFor(() => expect(ado.getAdoStates).toHaveBeenCalledWith('p1', 'User Story'));
+    const todo = await screen.findByRole('combobox', { name: /To Do → Azure DevOps state/i });
+    await user.selectOptions(todo, 'New');
+    expect(screen.getByText('Map an Azure DevOps state for Done.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Add board link' })).toBeDisabled();
+    await user.selectOptions(screen.getByRole('combobox', { name: /Done → Azure DevOps state/i }), 'Closed');
+    await user.click(screen.getByRole('button', { name: 'Add board link' }));
+    expect(ado.saveAdoLink).toHaveBeenCalledWith('p1', expect.objectContaining({
+      board_id: 'b1', area_path: 'Proj\X', card_work_item_type: 'User Story',
+      column_state_map: { todo: 'New', done: 'Closed' },
+    }), undefined);
   });
 });

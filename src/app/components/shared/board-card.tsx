@@ -97,6 +97,7 @@ export function BoardCard({ customTypes, card, onClick, projectName, boardColor 
                             {/* Card Type Tag */}
                             <div 
                                 className="text-[8px] px-1 py-0.25 rounded uppercase font-bold flex items-center gap-1"
+                                data-type-color={getTypeColor()}
                                 style={{
                                     backgroundColor: `color-mix(in srgb, ${getTypeColor()} 12%, transparent)`,
                                     border: `1px solid color-mix(in srgb, ${getTypeColor()} 25%, transparent)`,

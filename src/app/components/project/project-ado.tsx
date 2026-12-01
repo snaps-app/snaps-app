@@ -151,6 +151,7 @@ function BoardLinks({ projectId, process, canManage }: {
   const [draft, setDraft] = useState(empty);
   const [edit, setEdit] = useState<string>();
   const [columns, setColumns] = useState<Board['columns']>();
+  const [states, setStates] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -173,6 +174,15 @@ function BoardLinks({ projectId, process, canManage }: {
     }).catch(() => { if (active) setMessage('Could not load board columns.'); });
     return () => { active = false; };
   }, [draft.board_id]);
+
+  useEffect(() => {
+    let active = true;
+    setStates([]);
+    if (canManage && draft.card_work_item_type) ado.getAdoStates(projectId, draft.card_work_item_type)
+      .then(value => { if (active) setStates(value); })
+      .catch(() => { if (active) setStates([]); });
+    return () => { active = false; };
+  }, [projectId, canManage, draft.card_work_item_type]);
 
   async function change(action: () => Promise<unknown>) {
     setBusy(true);
@@ -219,8 +229,14 @@ function BoardLinks({ projectId, process, canManage }: {
         </select></label>
       </div>
       {columns?.map(column => <label className="block" key={column.id}>{column.title} → Azure DevOps state
-        <input className={field} value={draft.column_state_map[column.id] || ''}
-          onChange={e => setDraft({ ...draft, column_state_map: { ...draft.column_state_map, [column.id]: e.target.value } })} />
+        {states.length > 0
+          ? <select className={field} value={draft.column_state_map[column.id] || ''}
+              onChange={e => setDraft({ ...draft, column_state_map: { ...draft.column_state_map, [column.id]: e.target.value } })}>
+              <option value="">Select a state</option>
+              {states.map(state => <option key={state}>{state}</option>)}
+            </select>
+          : <input className={field} value={draft.column_state_map[column.id] || ''}
+              onChange={e => setDraft({ ...draft, column_state_map: { ...draft.column_state_map, [column.id]: e.target.value } })} />}
       </label>)}
       {incomplete && <p className="text-amber-300">Map an Azure DevOps state for {incomplete.title}.</p>}
       <Button type="submit" disabled={busy || !draft.board_id || !draft.area_path || !columns || Boolean(incomplete)}>
