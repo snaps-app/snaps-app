@@ -9,7 +9,10 @@ import { useCardModal } from '@/app/components/modals/useCardModal';
 import { CardModalHeader } from '@/app/components/modals/CardModalHeader';
 import { CardModalDescription } from '@/app/components/modals/CardModalDescription';
 import { CardModalSidebar } from '@/app/components/modals/CardModalSidebar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useProjectRole } from '@/contexts/project-role-context';
+import { getAdoFeatures, getAdoLinks, getAdoWorkItem, getWorkTypes,
+    type AdoBoardLink, type AdoFeature, type ProjectWorkTypes } from '@/services/ado';
 
 const EMPTY_REPOS:string[]=[];
 const EMPTY_COLUMNS:{id:string;title:string}[]=[];
@@ -20,6 +23,7 @@ interface CardModalProps {
     onDelete?: (cardId: string) => void;
     initialData?: Card | null;
     boardId?: string;
+    projectId?: string;
     epics?: Epic[];
     sprints?: Sprint[];
     columns?: { id: string; title: string }[];
@@ -36,6 +40,8 @@ export function CardModal({
     onSave,
     onDelete,
     initialData,
+    boardId,
+    projectId: explicitProject,
     epics = [],
     sprints = [],
     columns,
@@ -45,6 +51,28 @@ export function CardModal({
     canDelete = true,
     initialDataIsFresh = false,
 }: CardModalProps) {
+    const { projectId: contextProject } = useProjectRole();
+    const projectId = explicitProject ?? contextProject;
+    const [workTypes, setWorkTypes] = useState<ProjectWorkTypes>();
+    const [links, setLinks] = useState<AdoBoardLink[]>([]);
+    const [features, setFeatures] = useState<AdoFeature[]>([]);
+    const [workItemUrl, setWorkItemUrl] = useState<string>();
+    const cardId = initialData?.id;
+    useEffect(() => {
+        if (!isOpen || !projectId) return;
+        let active = true;
+        setWorkTypes(undefined); setLinks([]); setFeatures([]); setWorkItemUrl(undefined);
+        getWorkTypes(projectId).then(value => {
+            if (!active) return;
+            setWorkTypes(value);
+            if (value.feature) getAdoFeatures(projectId)
+                .then(list => { if (active) setFeatures(list); }).catch(() => undefined);
+        }).catch(() => undefined);
+        getAdoLinks(projectId).then(list => { if (active) setLinks(list); }).catch(() => undefined);
+        if (cardId) getAdoWorkItem(projectId, cardId)
+            .then(value => { if (active) setWorkItemUrl(value.ado_url); }).catch(() => undefined);
+        return () => { active = false; };
+    }, [isOpen, projectId, cardId]);
     const safeColumns = columns || EMPTY_COLUMNS;
 
     const {
@@ -67,6 +95,8 @@ export function CardModal({
         setTagInput,
         epicId,
         setEpicId,
+        featureId, setFeatureId,
+        adoBoardId, setAdoBoardId,
         sprintId,
         setSprintId,
         repoName,
@@ -105,6 +135,36 @@ export function CardModal({
         initialDataIsFresh,
     });
     useEffect(()=>{if(readOnly) {setDescMode('preview');setIsWizardOpen(false);}},[readOnly,setDescMode,setIsWizardOpen]);
+
+    const currentBoard = initialData?.board_id ?? boardId;
+    const epic = epics.find(item => item.id === epicId);
+    const boardLinks = links.filter(link => link.board_id === currentBoard);
+    const wrongEpic = Boolean(epic?.board_id && currentBoard && epic.board_id !== currentBoard);
+    const resolvedLink = epicId ? epic?.ado_board_link_id ?? '' :
+        adoBoardId || (boardLinks.length === 1 ? boardLinks[0].id : '');
+    const hierarchyFields = <>
+        {wrongEpic && <p role="alert" className="text-sm text-amber-300">This epic belongs to another Snaps board.</p>}
+        {workTypes?.feature && <label className="block text-sm">Feature
+            <select className="mt-1 block w-full rounded bg-white/10 p-2" value={featureId}
+                onChange={event => setFeatureId(event.target.value)}>
+                <option value="">No Feature</option>
+                {features.filter(item => item.epic_id === epicId).map(item =>
+                    <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+        </label>}
+        {workTypes?.board && <label className="block text-sm">Board
+            <select className="mt-1 block w-full rounded bg-white/10 p-2" value={resolvedLink}
+                disabled={Boolean(epicId)} onChange={event => setAdoBoardId(event.target.value)}>
+                <option value="">No Azure DevOps board</option>
+                {boardLinks.map(link => <option key={link.id} value={link.id}>{link.area_path}</option>)}
+            </select>
+        </label>}
+        {!resolvedLink && boardLinks.length > 0 && <p className="text-xs text-amber-300">
+            This card will sync when it has an Azure DevOps board.
+        </p>}
+        {workItemUrl && <a className="text-sm underline" href={workItemUrl} rel="noreferrer"
+            target="_blank">Open Azure DevOps work item</a>}
+    </>;
 
     return (
         <>
@@ -152,6 +212,7 @@ export function CardModal({
                                         setPriority={setPriority}
                                         cardType={cardType}
                                         setCardType={setCardType}
+                                        customTypes={workTypes?.card_types}
                                         safeColumns={safeColumns}
                                         initialData={initialData}
                                         onClose={onClose}
@@ -225,7 +286,11 @@ export function CardModal({
                                                     handleAddTag={handleAddTag}
                                                     removeTag={removeTag}
                                                     epicId={epicId}
-                                                    setEpicId={setEpicId}
+                                                    setEpicId={(id) => {
+                                                        if (id !== epicId) { setFeatureId(''); setAdoBoardId(''); }
+                                                        setEpicId(id);
+                                                    }}
+                                                    hierarchyFields={hierarchyFields}
                                                     sprintId={sprintId}
                                                     setSprintId={setSprintId}
                                                     repoName={repoName}
@@ -275,8 +340,8 @@ export function CardModal({
                                             </button>
                                             {!readOnly && <button
                                                 type="button"
-                                                onClick={handleSave}
-                                                disabled={isSaving}
+                                                onClick={() => { if (!wrongEpic) void handleSave(); }}
+                                                disabled={isSaving || wrongEpic}
                                                 className="px-6 py-2 rounded-xl bg-blue-500 hover:bg-blue-600 text-white font-medium shadow-lg shadow-blue-500/25 transition-all"
                                             >
                                                 {initialData ? 'Save Changes' : 'Create Card'}

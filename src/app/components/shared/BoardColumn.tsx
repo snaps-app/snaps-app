@@ -1,3 +1,4 @@
+import type { ProjectWorkTypes } from '@/services/ado';
 import type { Card, Epic, Sprint } from '@/services/types';
 import { useState } from 'react';
 import { Palette } from 'lucide-react';
@@ -7,6 +8,7 @@ import { KanbanCard } from '@/app/components/shared/KanbanCard';
 import { BOARD_COLORS } from '@/app/components/board/board-constants';
 
 export interface BoardColumnProps {
+  customTypes?: ProjectWorkTypes['card_types'];
   title: string;
   status: string;
   tasks: Card[];
@@ -24,6 +26,7 @@ export interface BoardColumnProps {
 }
 
 export function BoardColumn({
+  customTypes,
   title,
   status,
   tasks,
@@ -204,6 +207,7 @@ export function BoardColumn({
               transition={{ duration: 0.3, delay: i * 0.05 }}
             >
               <KanbanCard
+                customTypes={customTypes}
                 task={task}
                 onCardClick={onCardClick}
                 boardColor={boardColor}

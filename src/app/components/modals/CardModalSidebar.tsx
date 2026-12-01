@@ -4,6 +4,7 @@ import type { Card, Epic, Sprint } from '@/services/types';
 
 interface CardModalSidebarProps {
     initialData?: Card | null;
+    hierarchyFields?: React.ReactNode;
     onAiExecute?: () => void;
     setIsWizardOpen: (open: boolean) => void;
     tags: string[];
@@ -26,6 +27,7 @@ interface CardModalSidebarProps {
 
 export function CardModalSidebar({
     initialData,
+    hierarchyFields,
     onAiExecute,
     setIsWizardOpen,
     tags,
@@ -114,6 +116,7 @@ export function CardModalSidebar({
                     </select>
                 </div>
 
+                {hierarchyFields}
                 <div>
                     <label className="block text-xs font-medium mb-1 text-white/40 uppercase tracking-wider">Sprint</label>
                     <select

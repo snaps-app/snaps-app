@@ -152,7 +152,7 @@ export default function App() {
 
                         {/* Project Routes */}
                         <Route path="/project/:projectId" element={<ProjectWorkspace />} />
-                        <Route path="/project/:projectId/settings" element={<RedirecionaParaSettings aba="general" />} />
+                        <Route path="/project/:projectId/settings" element={<ProjectSettings />} />
                         <Route path="/project/:projectId/settings/:tab" element={<ProjectSettings />} />
                         <Route path="/project/:projectId/edit" element={<RedirecionaParaSettings aba="general" />} />
                         <Route path="/project/:projectId/docs" element={<DocumentsView />} />

@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { motion } from 'motion/react';
+import { DEFAULT_CARD_TYPES, type ProjectWorkTypes } from '@/services/ado';
 import type { Card } from '@/services/types';
 
 interface CardModalHeaderProps {
@@ -10,7 +11,8 @@ interface CardModalHeaderProps {
     priority: 'Low' | 'Medium' | 'High';
     setPriority: (priority: 'Low' | 'Medium' | 'High') => void;
     cardType: string;
-    setCardType: (type: any) => void;
+    setCardType: (type: string) => void;
+    customTypes?: ProjectWorkTypes['card_types'];
     safeColumns: { id: string; title: string }[];
     initialData?: Card | null;
     onClose: () => void;
@@ -25,6 +27,7 @@ export function CardModalHeader({
     setPriority,
     cardType,
     setCardType,
+    customTypes = [],
     safeColumns,
     initialData,
     onClose,
@@ -82,6 +85,10 @@ export function CardModalHeader({
                         <option value="refactor">Refactor</option>
                         <option value="chore">Chore</option>
                         <option value="sprint_macro">Sprint Macro</option>
+                        {customTypes.map(type => <option key={type.key} value={type.key}>{type.label}</option>)}
+                        {!DEFAULT_CARD_TYPES.includes(cardType) && cardType !== 'sprint_macro' &&
+                            !customTypes.some(type => type.key === cardType) &&
+                            <option value={cardType} disabled>{cardType} (removed)</option>}
                     </select>
                 </div>
             </div>

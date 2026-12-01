@@ -1,30 +1,24 @@
-import { createEpic, deleteEpic, updateEpic } from '@/services/epics';
+import { createEpic, deleteEpic, updateEpic, type EpicChildrenAction } from '@/services/epics';
 import { createSprint, deleteSprint, updateSprint } from '@/services/sprints';
-import type { Epic, Sprint } from '@/services/types';
+import type { Epic, EpicCreate, Sprint } from '@/services/types';
 
 export function useBoardModals(projectId: string | undefined, epics: Epic[], setEpics: React.Dispatch<React.SetStateAction<Epic[]>>, sprints: Sprint[], setSprints: React.Dispatch<React.SetStateAction<Sprint[]>>) {
   
-  const handleCreateEpic = async (name: string, color: string) => {
+  type Assignment = Pick<EpicCreate, 'board_id' | 'ado_board_link_id'>;
+  const handleCreateEpic = async (name: string, color: string, assignment: Assignment = {}) => {
     if (!projectId) return;
-    try {
-      const newEpic = await createEpic(projectId, { project_id: projectId, name, color } as any);
-      setEpics(prev => [...prev, newEpic]);
-    } catch (error) { console.error('Failed to create epic:', error); }
+    const newEpic = await createEpic(projectId, { project_id: projectId, name, color, ...assignment });
+    setEpics(prev => [...prev, newEpic]);
   };
 
-  const handleUpdateEpic = async (id: string, name: string, color: string) => {
-    try {
-      const updated = await updateEpic(id, { name, color });
-      setEpics(prev => prev.map(e => e.id === id ? updated : e));
-    } catch (error) { console.error('Failed to update epic:', error); }
+  const handleUpdateEpic = async (id: string, name: string, color: string, assignment: Assignment = {}) => {
+    const updated = await updateEpic(id, { name, color, ...assignment });
+    setEpics(prev => prev.map(e => e.id === id ? updated : e));
   };
 
-  const handleDeleteEpic = async (id: string) => {
-    if (!confirm('Are you sure?')) return;
-    try {
-      await deleteEpic(id);
-      setEpics(prev => prev.filter(e => e.id !== id));
-    } catch (error) { console.error('Failed to delete epic:', error); }
+  const handleDeleteEpic = async (id: string, action?: EpicChildrenAction, target?: string) => {
+    await deleteEpic(id, action, target);
+    setEpics(prev => prev.filter(e => e.id !== id));
   };
 
   const handleCreateSprint = async (name: string, tag: string, objective: string) => {

@@ -1,3 +1,4 @@
+import type { ProjectWorkTypes } from '@/services/ado';
 import type { Card } from '@/services/types';
 import { motion } from 'motion/react';
 import { Card as CardContainer } from '@/app/components/shared/card';
@@ -5,6 +6,7 @@ import { Flame, AlertCircle, CircleMinus, Calendar, Bug, LifeBuoy, Wrench, Spark
 import { formatToSaoPauloShort } from '@/lib/date-utils';
 
 interface BoardCardProps {
+    customTypes?: ProjectWorkTypes['card_types'];
     card: Card;
     onClick?: (card: Card) => void;
     projectName?: string;
@@ -13,7 +15,8 @@ interface BoardCardProps {
     sprint?: { name: string; tag: string };
 }
 
-export function BoardCard({ card, onClick, projectName, boardColor = 'rgba(168, 85, 247, 0.5)', epic, sprint }: BoardCardProps) {
+export function BoardCard({ customTypes, card, onClick, projectName, boardColor = 'rgba(168, 85, 247, 0.5)', epic, sprint }: BoardCardProps) {
+    const customType = customTypes?.find(type => type.key === card.card_type);
     const taskCount = card.task_count || card.tasks?.length || 0;
 
     const getPriorityIcon = () => {
@@ -44,6 +47,7 @@ export function BoardCard({ card, onClick, projectName, boardColor = 'rgba(168, 
     };
 
     const getTypeColor = () => {
+        if (customType) return `var(--snaps-accent-${customType.color}, #94a3b8)`;
         switch (card.card_type) {
             case 'bug': return '#ef4444';
             case 'support': return '#3b82f6';
@@ -94,13 +98,13 @@ export function BoardCard({ card, onClick, projectName, boardColor = 'rgba(168, 
                             <div 
                                 className="text-[8px] px-1 py-0.25 rounded uppercase font-bold flex items-center gap-1"
                                 style={{
-                                    backgroundColor: `${getTypeColor()}20`,
-                                    border: `1px solid ${getTypeColor()}40`,
+                                    backgroundColor: `color-mix(in srgb, ${getTypeColor()} 12%, transparent)`,
+                                    border: `1px solid color-mix(in srgb, ${getTypeColor()} 25%, transparent)`,
                                     color: getTypeColor()
                                 }}
                             >
                                 {getTypeIcon()}
-                                {card.card_type || 'feature'}
+                                {customType?.label || card.card_type || 'feature'}
                             </div>
 
                             {epic && (
