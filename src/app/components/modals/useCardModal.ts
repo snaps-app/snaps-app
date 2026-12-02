@@ -39,6 +39,8 @@ export function useCardModal({
     const [tags, setTags] = useState<string[]>([]);
     const [tagInput, setTagInput] = useState('');
     const [epicId, setEpicId] = useState<string>('');
+    const [featureId, setFeatureId] = useState('');
+    const [adoBoardId, setAdoBoardId] = useState('');
     const [sprintId, setSprintId] = useState<string>('');
     const [repoName, setRepoName] = useState<string>('');
     const [bddScenarios, setBddScenarios] = useState<any[]>([]);
@@ -88,6 +90,8 @@ export function useCardModal({
                         setTags(fullCard.labels || []);
                         setTasks(fullCard.tasks || []);
                         setEpicId(fullCard.epic_id || '');
+                        setFeatureId(fullCard.feature_id || '');
+                        setAdoBoardId(fullCard.ado_board_link_id || '');
                         setSprintId(fullCard.sprint_id || '');
                         setRepoName(fullCard.repo_name || '');
                         setBddScenarios(fullCard.bdd_scenarios || []);
@@ -108,6 +112,8 @@ export function useCardModal({
                     setTags(initialData.labels || []);
                     setTasks(initialData.tasks || []);
                     setEpicId(initialData.epic_id || '');
+                    setFeatureId(initialData.feature_id || '');
+                    setAdoBoardId(initialData.ado_board_link_id || '');
                     setSprintId(initialData.sprint_id || '');
                     setRepoName(initialData.repo_name || '');
                     setBddScenarios(initialData.bdd_scenarios || []);
@@ -123,6 +129,8 @@ export function useCardModal({
                     setTags([]);
                     setTasks([]);
                     setEpicId('');
+                    setFeatureId('');
+                    setAdoBoardId('');
                     setSprintId('');
                     setRepoName('');
                     setBddScenarios([]);
@@ -167,6 +175,8 @@ export function useCardModal({
                 card_type: cardType as any,
                 due_date: parseDateForStorage(dueDate) || null,
                 epic_id: epicId || null,
+                feature_id: featureId || null,
+                ado_board_link_id: epicId ? undefined : adoBoardId || null,
                 sprint_id: sprintId || null,
                 repo_name: repoName || null,
                 labels: tags,
@@ -263,6 +273,10 @@ export function useCardModal({
         setTagInput,
         epicId,
         setEpicId,
+        featureId,
+        setFeatureId,
+        adoBoardId,
+        setAdoBoardId,
         sprintId,
         setSprintId,
         repoName,

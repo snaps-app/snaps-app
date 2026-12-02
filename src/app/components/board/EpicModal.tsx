@@ -1,4 +1,7 @@
-import type { Epic } from '@/services/types';
+import { useState } from 'react';
+import { adoError, type AdoBoardLink } from '@/services/ado';
+import type { EpicChildrenAction } from '@/services/epics';
+import type { Board, Epic } from '@/services/types';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Edit2, Trash2, Plus } from 'lucide-react';
 import { BOARD_COLORS } from '@/app/components/board/board-constants';
@@ -7,6 +10,12 @@ interface EpicModalProps {
   isOpen: boolean;
   onClose: () => void;
   epics: Epic[];
+  boards?: Board[];
+  adoLinks?: AdoBoardLink[];
+  boardId?: string;
+  adoBoardId?: string;
+  setBoardId?: (id: string) => void;
+  setAdoBoardId?: (id: string) => void;
   editingEpicId: string | null;
   epicNameInput: string;
   epicColorInput: string;
@@ -16,7 +25,7 @@ interface EpicModalProps {
   setEpicColorInput: (val: string) => void;
   handleCreateEpic: () => Promise<void>;
   handleUpdateEpic: (id: string) => Promise<void>;
-  handleDeleteEpic: (id: string) => Promise<void>;
+  handleDeleteEpic: (id: string, action?: EpicChildrenAction, target?: string) => Promise<void>;
   startEditingEpic: (epic: Epic) => void;
   startCreatingEpic: () => void;
   setIsCreatingEpic: (val: boolean) => void;
@@ -27,6 +36,7 @@ export function EpicModal({
   isOpen,
   onClose,
   epics,
+  boards, adoLinks = [], boardId, adoBoardId, setBoardId, setAdoBoardId,
   editingEpicId,
   epicNameInput,
   epicColorInput,
@@ -42,6 +52,40 @@ export function EpicModal({
   setIsCreatingEpic,
   setEditingEpicId
 }: EpicModalProps) {
+  const [notice, setNotice] = useState('');
+  const [deletion, setDeletion] = useState<{ epic: Epic; children: number }>();
+  const [targetId, setTargetId] = useState('');
+  async function save(action: () => Promise<void>, close: () => void) {
+    setNotice('');
+    try { await action(); close(); }
+    catch (error) { setNotice(adoError(error, 'Could not save epic.')); }
+  }
+  async function remove(epic: Epic, action?: EpicChildrenAction) {
+    if (!action && !window.confirm(`Delete ${epic.name}?`)) return;
+    try {
+      await handleDeleteEpic(epic.id, action, targetId || undefined);
+      setDeletion(undefined);
+      setEditingEpicId(null);
+    } catch (error) {
+      const count = (error as { response?: { data?: { detail?: { children_count?: number } } } })
+        .response?.data?.detail?.children_count;
+      if (count && !action) { setDeletion({ epic, children: count }); setTargetId(''); }
+      else setNotice(adoError(error, 'Could not delete epic.'));
+    }
+  }
+  const assignment = boards && <div className="grid grid-cols-2 gap-2 text-sm">
+    <label>Snaps board<select className="mt-1 block w-full rounded bg-zinc-900 p-2" value={boardId}
+      onChange={event => setBoardId?.(event.target.value)}>
+      <option value="">Select a board</option>
+      {boards.map(board => <option key={board.id} value={board.id}>{board.name}</option>)}
+    </select></label>
+    <label>ADO board<select className="mt-1 block w-full rounded bg-zinc-900 p-2" value={adoBoardId}
+      onChange={event => setAdoBoardId?.(event.target.value)}>
+      <option value="">Select an ADO board</option>
+      {adoLinks.filter(link => link.board_id === boardId).map(link =>
+        <option key={link.id} value={link.id}>{link.area_path}</option>)}
+    </select></label>
+  </div>;
   return (
     <AnimatePresence>
       {isOpen && (
@@ -62,6 +106,24 @@ export function EpicModal({
               </button>
             </div>
 
+            {notice && <p role="alert" className="mb-3 text-sm text-red-400">{notice}</p>}
+            {deletion && <div role="dialog" aria-label="Choose what to do with the epic children"
+              className="mb-4 space-y-2 rounded-lg border border-white/10 p-3 text-sm">
+              <p>{deletion.epic.name} has {deletion.children} children.</p>
+              <label>Move to<select className="ml-2 rounded bg-zinc-900 p-1" value={targetId}
+                onChange={event => setTargetId(event.target.value)}>
+                <option value="">Select another epic</option>
+                {epics.filter(epic => epic.id !== deletion.epic.id &&
+                  (!deletion.epic.board_id || epic.board_id === deletion.epic.board_id)).map(epic =>
+                  <option key={epic.id} value={epic.id}>{epic.name}</option>)}
+              </select></label>
+              <div className="flex flex-wrap gap-3">
+                <button disabled={!targetId} onClick={() => void remove(deletion.epic, 'move_to')}>Move children</button>
+                <button onClick={() => void remove(deletion.epic, 'detach')}>Leave without epic</button>
+                <button className="text-red-400" onClick={() => void remove(deletion.epic, 'cascade')}>Delete children</button>
+                <button onClick={() => setDeletion(undefined)}>Cancel</button>
+              </div>
+            </div>}
             <div className="flex-1 overflow-y-auto space-y-3 mb-6 pr-2">
               {epics.map(epic => (
                 <div key={epic.id} className="bg-white/5 border border-white/10 rounded-xl p-3">
@@ -75,6 +137,7 @@ export function EpicModal({
                         placeholder="Epic Name"
                         autoFocus
                       />
+                      {assignment}
                       <div className="flex items-center gap-2">
                         <div className="flex gap-1 flex-wrap">
                           {BOARD_COLORS.slice(0, 8).map(c => (
@@ -88,7 +151,7 @@ export function EpicModal({
                         </div>
                         <div className="flex-1" />
                         <button
-                          onClick={() => handleDeleteEpic(epic.id)}
+                          onClick={() => void remove(epic)}
                           className="p-2 rounded hover:bg-red-500/10 text-red-500 hover:text-red-400 transition-colors"
                           title="Delete Epic"
                         >
@@ -101,7 +164,7 @@ export function EpicModal({
                           Cancel
                         </button>
                         <button
-                          onClick={() => handleUpdateEpic(epic.id)}
+                          onClick={() => void save(() => handleUpdateEpic(epic.id), () => setEditingEpicId(null))}
                           className="p-2 rounded bg-green-500/20 text-green-400 text-xs font-bold"
                         >
                           Save
@@ -136,6 +199,7 @@ export function EpicModal({
                       placeholder="New Epic Name"
                       autoFocus
                     />
+                    {assignment}
                     <div className="flex items-center gap-2">
                       <div className="flex gap-1 flex-wrap">
                         {BOARD_COLORS.slice(0, 8).map(c => (
@@ -155,7 +219,7 @@ export function EpicModal({
                         Cancel
                       </button>
                       <button
-                        onClick={handleCreateEpic}
+                        onClick={() => void save(handleCreateEpic, () => setIsCreatingEpic(false))}
                         disabled={!epicNameInput.trim() || isCreatingEpicUtils}
                         className="p-2 rounded bg-blue-500/20 text-blue-400 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                       >

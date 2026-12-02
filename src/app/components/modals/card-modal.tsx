@@ -9,7 +9,12 @@ import { useCardModal } from '@/app/components/modals/useCardModal';
 import { CardModalHeader } from '@/app/components/modals/CardModalHeader';
 import { CardModalDescription } from '@/app/components/modals/CardModalDescription';
 import { CardModalSidebar } from '@/app/components/modals/CardModalSidebar';
-import { useEffect } from 'react';
+import { CardHierarchyFields } from '@/app/components/modals/CardHierarchyFields';
+import { hierarquiaDoCard } from '@/app/components/board/hierarchy';
+import { useEffect, useState } from 'react';
+import { useProjectRole } from '@/contexts/project-role-context';
+import { getAdoFeatures, getAdoLinks, getAdoWorkItem, getWorkTypes,
+    type AdoBoardLink, type AdoFeature, type ProjectWorkTypes } from '@/services/ado';
 
 const EMPTY_REPOS:string[]=[];
 const EMPTY_COLUMNS:{id:string;title:string}[]=[];
@@ -20,6 +25,7 @@ interface CardModalProps {
     onDelete?: (cardId: string) => void;
     initialData?: Card | null;
     boardId?: string;
+    projectId?: string;
     epics?: Epic[];
     sprints?: Sprint[];
     columns?: { id: string; title: string }[];
@@ -36,6 +42,8 @@ export function CardModal({
     onSave,
     onDelete,
     initialData,
+    boardId,
+    projectId: explicitProject,
     epics = [],
     sprints = [],
     columns,
@@ -45,6 +53,28 @@ export function CardModal({
     canDelete = true,
     initialDataIsFresh = false,
 }: CardModalProps) {
+    const { projectId: contextProject } = useProjectRole();
+    const projectId = explicitProject ?? contextProject;
+    const [workTypes, setWorkTypes] = useState<ProjectWorkTypes>();
+    const [links, setLinks] = useState<AdoBoardLink[]>([]);
+    const [features, setFeatures] = useState<AdoFeature[]>([]);
+    const [workItemUrl, setWorkItemUrl] = useState<string>();
+    const cardId = initialData?.id;
+    useEffect(() => {
+        if (!isOpen || !projectId) return;
+        let active = true;
+        setWorkTypes(undefined); setLinks([]); setFeatures([]); setWorkItemUrl(undefined);
+        getWorkTypes(projectId).then(value => {
+            if (!active) return;
+            setWorkTypes(value);
+            if (value.feature) getAdoFeatures(projectId)
+                .then(list => { if (active) setFeatures(list); }).catch(() => undefined);
+        }).catch(() => undefined);
+        getAdoLinks(projectId).then(list => { if (active) setLinks(list); }).catch(() => undefined);
+        if (cardId) getAdoWorkItem(projectId, cardId)
+            .then(value => { if (active) setWorkItemUrl(value.ado_url); }).catch(() => undefined);
+        return () => { active = false; };
+    }, [isOpen, projectId, cardId]);
     const safeColumns = columns || EMPTY_COLUMNS;
 
     const {
@@ -67,6 +97,8 @@ export function CardModal({
         setTagInput,
         epicId,
         setEpicId,
+        featureId, setFeatureId,
+        adoBoardId, setAdoBoardId,
         sprintId,
         setSprintId,
         repoName,
@@ -105,6 +137,20 @@ export function CardModal({
         initialDataIsFresh,
     });
     useEffect(()=>{if(readOnly) {setDescMode('preview');setIsWizardOpen(false);}},[readOnly,setDescMode,setIsWizardOpen]);
+
+    const currentBoard = initialData?.board_id ?? boardId;
+    // SNA-RD-233/234: mesma regra da API (trava épico <-> board), em função pura testada.
+    const hierarchy = hierarquiaDoCard({ epicId, epics, adoBoardId, links, currentBoard });
+    const wrongEpic = hierarchy.wrongEpic;
+    // Card novo sem épico num board com vínculo único: o campo Board já vem com ele.
+    useEffect(() => {
+        if (!initialData && workTypes?.board && !epicId && !adoBoardId && hierarchy.boardLinks.length === 1) {
+            setAdoBoardId(hierarchy.boardLinks[0].id);
+        }
+    }, [initialData, workTypes?.board, epicId, adoBoardId, hierarchy.boardLinks, setAdoBoardId]);
+    const hierarchyFields = <CardHierarchyFields workTypes={workTypes} hierarchy={hierarchy} epicId={epicId}
+        features={features} featureId={featureId} setFeatureId={setFeatureId} setAdoBoardId={setAdoBoardId}
+        workItemUrl={workItemUrl} readOnly={readOnly} />;
 
     return (
         <>
@@ -152,6 +198,7 @@ export function CardModal({
                                         setPriority={setPriority}
                                         cardType={cardType}
                                         setCardType={setCardType}
+                                        customTypes={workTypes?.card_types}
                                         safeColumns={safeColumns}
                                         initialData={initialData}
                                         onClose={onClose}
@@ -225,7 +272,11 @@ export function CardModal({
                                                     handleAddTag={handleAddTag}
                                                     removeTag={removeTag}
                                                     epicId={epicId}
-                                                    setEpicId={setEpicId}
+                                                    setEpicId={(id) => {
+                                                        if (id !== epicId) { setFeatureId(''); setAdoBoardId(''); }
+                                                        setEpicId(id);
+                                                    }}
+                                                    hierarchyFields={hierarchyFields}
                                                     sprintId={sprintId}
                                                     setSprintId={setSprintId}
                                                     repoName={repoName}
@@ -275,8 +326,8 @@ export function CardModal({
                                             </button>
                                             {!readOnly && <button
                                                 type="button"
-                                                onClick={handleSave}
-                                                disabled={isSaving}
+                                                onClick={() => { if (!wrongEpic) void handleSave(); }}
+                                                disabled={isSaving || wrongEpic}
                                                 className="px-6 py-2 rounded-xl bg-blue-500 hover:bg-blue-600 text-white font-medium shadow-lg shadow-blue-500/25 transition-all"
                                             >
                                                 {initialData ? 'Save Changes' : 'Create Card'}

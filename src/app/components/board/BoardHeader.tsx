@@ -6,6 +6,7 @@ import { BOARD_COLORS } from '@/app/components/board/board-constants';
 import { Button } from '@/app/components/ui';
 
 interface BoardHeaderProps {
+  additionalFilters?: React.ReactNode;
   projectId?: string;
   boardId?: string;
   navigate: (path: string) => void;
@@ -35,6 +36,7 @@ interface BoardHeaderProps {
 }
 
 export function BoardHeader({
+  additionalFilters,
   projectId,
   boardId,
   navigate,
@@ -150,6 +152,7 @@ export function BoardHeader({
 
         {/* Middle: Unified Filter Section */}
         <div className="flex items-center p-1 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-2xl shadow-2xl">
+          {additionalFilters && <div className="flex flex-wrap gap-1 pr-2">{additionalFilters}</div>}
           <FilterMultiSelect 
             label="EPICS"
             options={[

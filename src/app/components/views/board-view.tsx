@@ -4,7 +4,10 @@ import { createCard, updateCard, updateCardStatus } from '@/services/cards';
 import { getGithubConfig, getProjects } from '@/services/projects';
 import { createSnap } from '@/services/snaps';
 import {getSprints} from '@/services/sprints';
-import type { Card } from '@/services/types';
+import { getAdoConfig, getAdoFeatures, getAdoLinks, getWorkTypes, DEFAULT_CARD_TYPES,
+  type AdoFeature, type AdoBoardLink, type ProjectWorkTypes } from '@/services/ado';
+import type { Board, Card, Epic } from '@/services/types';
+import { filtrarPorHierarquia } from '@/app/components/board/hierarchy';
 import { useState, useEffect, useMemo } from 'react';
 import { Plus, Bot } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -63,6 +66,33 @@ export function BoardView() {
     handleCreateSprint, handleUpdateSprint, handleDeleteSprint
   } = useBoardModals(projectId, epics, setEpics, sprints, setSprints);
 
+  const [workTypes, setWorkTypes] = useState<ProjectWorkTypes>();
+  const [adoFeatures, setAdoFeatures] = useState<AdoFeature[]>([]);
+  const [adoLinks, setAdoLinks] = useState<AdoBoardLink[]>([]);
+  const [adoConnected, setAdoConnected] = useState(false);
+  const [projectBoards, setProjectBoards] = useState<Board[]>([]);
+  const [filterFeature, setFilterFeature] = useState('');
+  const [filterAdoBoard, setFilterAdoBoard] = useState('');
+  const [filterCardType, setFilterCardType] = useState('');
+  useEffect(() => {
+    setWorkTypes(undefined); setAdoFeatures([]); setAdoLinks([]); setAdoConnected(false); setProjectBoards([]);
+    setFilterFeature(''); setFilterAdoBoard(''); setFilterCardType('');
+    if (!projectId) return;
+    let active = true;
+    getWorkTypes(projectId).then(types => {
+      if (!active) return;
+      setWorkTypes(types);
+      if (types.feature) getAdoFeatures(projectId).then(items => {
+        if (active) setAdoFeatures(items);
+      }).catch(() => undefined);
+    }).catch(() => undefined);
+    getAdoConfig(projectId).then(() => { if (active) setAdoConnected(true); }).catch(() => undefined);
+    getAdoLinks(projectId).then(items => { if (active) setAdoLinks(items); }).catch(() => undefined);
+    getProjectBoards(projectId).then(items => { if (active) setProjectBoards(items); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [projectId]);
+  const boardAdoLinks = useMemo(() => adoLinks.filter(link => link.board_id === localBoardId),
+    [adoLinks, localBoardId]);
   const [boardName, setBoardName] = useState('');
   const [boardCode, setBoardCode] = useState('');
   const [boardColor, setBoardColor] = useState(BOARD_COLORS[0]);
@@ -111,6 +141,8 @@ export function BoardView() {
   const [editingEpicId, setEditingEpicId] = useState<string | null>(null);
   const [isCreatingEpic, setIsCreatingEpic] = useState(false);
   const [isCreatingEpicUtils, setIsCreatingEpicUtils] = useState(false);
+  const [epicBoardId, setEpicBoardId] = useState('');
+  const [epicAdoBoardId, setEpicAdoBoardId] = useState('');
   const [epicNameInput, setEpicNameInput] = useState('');
   const [epicColorInput, setEpicColorInput] = useState(BOARD_COLORS[0]);
 
@@ -218,9 +250,40 @@ export function BoardView() {
     let result = tasks;
     if (selectedEpicIds.length > 0) result = result.filter(t => selectedEpicIds.includes('no_epic') && !t.epic_id ? true : t.epic_id && selectedEpicIds.includes(t.epic_id));
     if (selectedSprintIds.length > 0) result = result.filter(t => selectedSprintIds.includes('no_sprint') && !t.sprint_id ? true : t.sprint_id && selectedSprintIds.includes(t.sprint_id));
+    result = filtrarPorHierarquia(result, {
+      workTypes, feature: filterFeature, adoBoard: filterAdoBoard, cardType: filterCardType,
+      epics, boardLinks: boardAdoLinks,
+    });
     const priorityOrder: any = { 'High': 3, 'Medium': 2, 'Low': 1 };
     return [...result].sort((a, b) => (priorityOrder[b.priority as string] || 0) - (priorityOrder[a.priority as string] || 0));
-  }, [tasks, selectedEpicIds, selectedSprintIds]);
+  }, [tasks, selectedEpicIds, selectedSprintIds, workTypes, filterFeature,
+    filterAdoBoard, filterCardType, epics, boardAdoLinks]);
+
+  const filterClass = 'rounded-md border border-white/10 bg-zinc-900 p-2 text-xs';
+  const hierarchyFilters = <>
+    <select aria-label="Card type filter" className={filterClass} value={filterCardType}
+      onChange={event => setFilterCardType(event.target.value)}>
+      <option value="">All card types</option>
+      {DEFAULT_CARD_TYPES.map(type => <option key={type}>{type}</option>)}
+      {workTypes?.card_types.map(type => <option key={type.key} value={type.key}>{type.label}</option>)}
+    </select>
+    {workTypes?.feature && <select aria-label="Feature filter" className={filterClass} value={filterFeature}
+      onChange={event => setFilterFeature(event.target.value)}>
+      <option value="">All features</option>
+      {adoFeatures.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </select>}
+    {workTypes?.board && <select aria-label="Board filter" className={filterClass} value={filterAdoBoard}
+      onChange={event => setFilterAdoBoard(event.target.value)}>
+      <option value="">All ADO boards</option>
+      {boardAdoLinks.map(link => <option key={link.id} value={link.id}>{link.area_path}</option>)}
+    </select>}
+  </>;
+  const epicAssignment = adoConnected ? { board_id: epicBoardId || null, ado_board_link_id: epicAdoBoardId || null } : {};
+  const changeEpicBoard = (id: string) => { setEpicBoardId(id); setEpicAdoBoardId(''); };
+  const openEpicEditor = (epic: Epic) => {
+    setEditingEpicId(epic.id); setEpicNameInput(epic.name); setEpicColorInput(epic.color);
+    setEpicBoardId(epic.board_id || localBoardId || ''); setEpicAdoBoardId(epic.ado_board_link_id || '');
+  };
 
   const onCreateSprint = async () => {
     setIsSprintSaving(true);
@@ -251,11 +314,11 @@ export function BoardView() {
   return (
     <DndProvider backend={TouchBackend} options={{ enableMouseEvents: true }}>
       <div className="flex-1 flex flex-col min-h-0 relative">
-        <BoardHeader {...{ projectId, boardId, navigate, boardName, setBoardName, boardCode, setBoardCode, boardColor, setBoardColor, isColorPickerOpen, setIsColorPickerOpen, project, board, selectedEpicIds, setSelectedEpicIds, epics, setIsEpicModalOpen, selectedSprintIds, setSelectedSprintIds, sprints, setIsSprintModalOpen, handleQuickExecute: async () => { if (selectedSprintIds.length > 0) { setStrategyTarget(null); setIsStrategyModalOpen(true); } }, isDirty, isSaving, handleSaveBoard, handleOpenBulkApply }} />
+        <BoardHeader additionalFilters={hierarchyFilters} {...{ projectId, boardId, navigate, boardName, setBoardName, boardCode, setBoardCode, boardColor, setBoardColor, isColorPickerOpen, setIsColorPickerOpen, project, board, selectedEpicIds, setSelectedEpicIds, epics, setIsEpicModalOpen, selectedSprintIds, setSelectedSprintIds, sprints, setIsSprintModalOpen, handleQuickExecute: async () => { if (selectedSprintIds.length > 0) { setStrategyTarget(null); setIsStrategyModalOpen(true); } }, isDirty, isSaving, handleSaveBoard, handleOpenBulkApply }} />
         <div className="flex-1 overflow-x-auto p-6 scrollbar-hide">
           <div className="flex gap-6 h-full items-start">
             {isLoadingBoard ? <><BoardColumnSkeleton /><BoardColumnSkeleton /><BoardColumnSkeleton /></> : board?.columns?.map((col: any, index: number) => (
-              <BoardColumn key={col.id} index={index} title={col.title} status={col.id} tasks={filteredAndSortedTasks.filter(t => getEffectiveStatus(t.status) === getEffectiveStatus(col.id))} onMove={handleMove} onCardClick={(card) => { const params=new URLSearchParams(searchParams);params.set('card',card.id);setSearchParams(params); }} color={col.color || boardColor} epics={epics} sprints={sprints} boardColor={boardColor} onStartExecution={handleStartExecution} onTitleChange={async () => {}} onColorChange={async () => {}} onMoveColumn={async () => {}} />
+              <BoardColumn customTypes={workTypes?.card_types} key={col.id} index={index} title={col.title} status={col.id} tasks={filteredAndSortedTasks.filter(t => getEffectiveStatus(t.status) === getEffectiveStatus(col.id))} onMove={handleMove} onCardClick={(card) => { const params=new URLSearchParams(searchParams);params.set('card',card.id);setSearchParams(params); }} color={col.color || boardColor} epics={epics} sprints={sprints} boardColor={boardColor} onStartExecution={handleStartExecution} onTitleChange={async () => {}} onColorChange={async () => {}} onMoveColumn={async () => {}} />
             ))}
           </div>
         </div>
@@ -265,7 +328,17 @@ export function BoardView() {
             <motion.button whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }} onClick={() => setIsPlannerOpen(true)} className="w-16 h-16 rounded-full bg-orange-500/15 border-2 border-orange-500/50 flex items-center justify-center shadow-lg shadow-orange-500/20"><Bot className="w-7 h-7 text-orange-500" /></motion.button>
           </div>
         )}
-        <EpicModal isOpen={isEpicModalOpen} onClose={() => setIsEpicModalOpen(false)} {...{ epics, editingEpicId, epicNameInput, epicColorInput, isCreatingEpic, isCreatingEpicUtils, setEpicNameInput, setEpicColorInput, handleCreateEpic: async () => handleCreateEpic(epicNameInput, epicColorInput), handleUpdateEpic: async (id: string) => handleUpdateEpic(id, epicNameInput, epicColorInput), handleDeleteEpic, startEditingEpic: (e: any) => { setEditingEpicId(e.id); setEpicNameInput(e.name); setEpicColorInput(e.color); }, startCreatingEpic: () => { setIsCreatingEpic(true); setEditingEpicId(null); setEpicNameInput(''); }, setIsCreatingEpic, setEditingEpicId }} />
+        <EpicModal isOpen={isEpicModalOpen} onClose={() => setIsEpicModalOpen(false)}
+          boards={adoConnected ? projectBoards : undefined} adoLinks={adoLinks}
+          boardId={epicBoardId} adoBoardId={epicAdoBoardId}
+          setBoardId={changeEpicBoard} setAdoBoardId={setEpicAdoBoardId}
+          {...{ epics, editingEpicId, epicNameInput, epicColorInput, isCreatingEpic, isCreatingEpicUtils,
+            setEpicNameInput, setEpicColorInput,
+            handleCreateEpic: () => handleCreateEpic(epicNameInput, epicColorInput, epicAssignment),
+            handleUpdateEpic: (id: string) => handleUpdateEpic(id, epicNameInput, epicColorInput, epicAssignment),
+            handleDeleteEpic, startEditingEpic: openEpicEditor,
+            startCreatingEpic: () => { setIsCreatingEpic(true); setEditingEpicId(null); setEpicNameInput(''); changeEpicBoard(localBoardId || ''); },
+            setIsCreatingEpic, setEditingEpicId }} />
         <SprintModal isOpen={isSprintModalOpen} onClose={() => setIsSprintModalOpen(false)} {...{ sprints, editingSprintId, sprintNameInput, sprintTagInput, sprintObjectiveInput, isSprintFormOpen, isSprintSaving, setSprintNameInput, setSprintTagInput, setSprintObjectiveInput, setIsSprintFormOpen, setEditingSprintId, handleCreateSprint: onCreateSprint, handleUpdateSprint: onUpdateSprint, handleDeleteSprint, startEditingSprint: (s: any) => { setEditingSprintId(s.id); setSprintNameInput(s.name); setSprintTagInput(s.tag); setSprintObjectiveInput(s.objective || ''); } }} />
         <BulkApplyModal isOpen={isBulkApplyOpen} onClose={() => setIsBulkApplyOpen(false)} {...{ isLoadingBoards, allBoards, selectedBoardIds, toggleBoardSelection: (id) => { const n = new Set(selectedBoardIds); n.has(id) ? n.delete(id) : n.add(id); setSelectedBoardIds(n); }, handleBulkApplyConfirm: async () => { if (!board?.columns) return; setIsBulkSaving(true); try { if (isDirty) await handleSaveBoard(); await Promise.all(Array.from(selectedBoardIds).map(id => updateBoard(id, { columns: board.columns }))); setIsBulkApplyOpen(false); setSelectedBoardIds(new Set()); } finally { setIsBulkSaving(false); } }, isBulkSaving }} />
         <VaccinationModal isOpen={isVaccinationModalOpen} onClose={() => setIsVaccinationModalOpen(false)} {...{ vaccinationCard, vaccinationContent, setVaccinationContent, handleVaccinate: async () => { if (!vaccinationCard || !projectId) return; setIsVaccinating(true); try { await createSnap({ project_id: projectId, name: `[VACINA] ${vaccinationCard.title}`, description: `Resolução do bug ${vaccinationCard.code || ''}`, content: vaccinationContent, snadds: { labels: ['bug-vaccination'], status: 'vacinado' } }); setIsVaccinationModalOpen(false); } finally { setIsVaccinating(false); } }, isVaccinating }} />
@@ -278,6 +351,8 @@ export function BoardView() {
             onClose={() => setIsCardModalOpen(false)} 
             initialData={selectedCard} 
             columns={board?.columns}
+            projectId={projectId}
+            boardId={localBoardId ?? undefined}
             epics={epics}
             sprints={sprints}
             repoNames={repoNames}
@@ -301,7 +376,9 @@ export function BoardView() {
                 priority: data.priority, 
                 due_date: data.due_date, 
                 labels: data.labels, 
-                epic_id: data.epic_id || undefined, 
+                epic_id: data.epic_id || undefined,
+                feature_id: data.feature_id,
+                ado_board_link_id: data.ado_board_link_id,
                 sprint_id: data.sprint_id || undefined, 
                 repo_name: data.repo_name || undefined,
                 card_type: data.card_type,
