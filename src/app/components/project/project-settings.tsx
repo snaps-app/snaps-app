@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { ArrowLeft, Github, Key, Settings as SettingsIcon, SlidersHorizontal, Users, Variable } from 'lucide-react';
-import { getGithubConfig, upsertGithubConfig } from '@/services/projects';
+import { disconnectGithub, getGithubConfig, upsertGithubConfig } from '@/services/projects';
 import { useProjectRole } from '@/contexts/project-role-context';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Button } from '@/app/components/ui/button';
@@ -11,6 +11,8 @@ import { ProjectSettingsGeneral } from '@/app/components/project/project-setting
 import { ProjectConfigEntriesPanel } from '@/app/components/project/project-config-entries-panel';
 import { EditProjectGithubConfig } from '@/app/components/project/edit-project-github-config';
 import { ProjectApiKeysPanel } from '@/app/components/project/project-api-keys-panel';
+import { ProjectAdoPanel } from '@/app/components/project/project-ado';
+import { ProjectWorkTypesPanel } from '@/app/components/project/project-work-types';
 import { MembersView } from '@/app/components/views/members-view';
 
 /**
@@ -22,14 +24,15 @@ import { MembersView } from '@/app/components/views/members-view';
  * nada e a mesma familia do botao morto (C17/E19). O encaixe para elas e esta
  * estrutura de codigo, nao um rotulo visivel.
  */
-export const SETTINGS_TABS = ['general', 'config', 'members', 'github', 'api-keys'] as const;
+export const SETTINGS_TABS = ['general', 'config', 'members', 'integrations', 'work-types', 'api-keys'] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 const TAB_LABEL: Record<SettingsTab, string> = {
     general: 'General',
     config: 'Config',
     members: 'Members',
-    github: 'GitHub',
+    integrations: 'Integrations',
+    'work-types': 'Work types',
     'api-keys': 'API Keys',
 };
 
@@ -37,24 +40,29 @@ const TAB_ICON = {
     general: SlidersHorizontal,
     config: Variable,
     members: Users,
-    github: Github,
+    integrations: Github,
+    'work-types': SlidersHorizontal,
     'api-keys': Key,
 } as const;
 
 export function ProjectSettings() {
     const { projectId, tab } = useParams<{ projectId: string; tab?: string }>();
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
     const { can, loading: roleLoading } = useProjectRole();
 
     const canWrite = can('write');
+    const canManage = can('manage_members');
     const canViewMembers = can('view_members');
 
     const abasVisiveis: SettingsTab[] = SETTINGS_TABS.filter(
         (t) => t !== 'members' || canViewMembers
     );
 
-    const abaPedida = (SETTINGS_TABS as readonly string[]).includes(tab ?? '')
-        ? (tab as SettingsTab)
+    const requested = tab ?? searchParams.get('tab');
+    const selected = requested === 'github' ? 'integrations' : requested;
+    const abaPedida = (SETTINGS_TABS as readonly string[]).includes(selected ?? '')
+        ? (selected as SettingsTab)
         : 'general';
     // Uma aba que o papel nao alcanca nao vira tela em branco nem erro: cai na
     // Geral, que todo mundo com acesso ao projeto pode ler.
@@ -219,7 +227,7 @@ export function ProjectSettings() {
                     </TabsContent>
                 )}
 
-                <TabsContent value="github">
+                <TabsContent value="integrations">
                     {!canWrite && (
                         <p
                             className="text-sm rounded-xl px-4 py-3 mb-4"
@@ -235,6 +243,7 @@ export function ProjectSettings() {
                     <div className={canWrite ? undefined : 'pointer-events-none opacity-60'}>
                         <EditProjectGithubConfig
                             projectId={projectId}
+                            readOnly={!canManage}
                             repoOwner={repoOwner}
                             setRepoOwner={setRepoOwner}
                             repoNames={repoNames}
@@ -258,16 +267,33 @@ export function ProjectSettings() {
                             Configuration saved at {githubSavedAt}.
                         </p>
                     )}
-                    {canWrite && (
+                    {canManage && (
                         // Botao proprio porque o "Update Project" da tela antiga
                         // salvava projeto e GitHub no mesmo clique. Separadas as
                         // abas, cada uma salva o que mostra.
-                        <div className="pt-4 flex justify-end">
+                        <div className="pt-4 flex justify-end gap-2">
+                            {hasSavedConfig && <Button variant="outline" disabled={isSavingGithub} onClick={async () => {
+                                if (!window.confirm('Disconnect GitHub from this project?')) return;
+                                setIsSavingGithub(true);
+                                try {
+                                    await disconnectGithub(projectId);
+                                    setHasSavedConfig(false); setSavedGithubRepo({ owner: '', names: '' });
+                                    setRepoOwner(''); setRepoNames(''); setGithubPat(''); setSyncStatus(''); setLastSyncAt('');
+                                    setGithubError(''); setGithubSavedAt('');
+                                } catch {
+                                    setGithubError('Could not disconnect GitHub.');
+                                } finally { setIsSavingGithub(false); }
+                            }}>Disconnect GitHub</Button>}
                             <Button onClick={handleSaveGithub} disabled={isSavingGithub} size="lg" variant="cta">
                                 {isSavingGithub ? 'Saving...' : 'Save GitHub settings'}
                             </Button>
                         </div>
                     )}
+                    <ProjectAdoPanel projectId={projectId} canManage={canManage} />
+                </TabsContent>
+
+                <TabsContent value="work-types">
+                    <ProjectWorkTypesPanel projectId={projectId} canManage={canManage} />
                 </TabsContent>
 
                 <TabsContent value="api-keys">

@@ -16,6 +16,7 @@ export const updateEpic = async (epicId: string, data: Partial<EpicCreate>): Pro
     return response.data;
 };
 
-export const deleteEpic = async (epicId: string): Promise<void> => {
-    await api.delete(`/epics/${epicId}`);
+export type EpicChildrenAction = 'move_to' | 'detach' | 'cascade';
+export const deleteEpic = async (epicId: string, childrenAction?: EpicChildrenAction, moveToId?: string): Promise<void> => {
+    await api.delete(`/epics/${epicId}`, { params: { children_action: childrenAction, move_to_id: moveToId } });
 };

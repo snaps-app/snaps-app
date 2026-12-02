@@ -5,6 +5,7 @@ import { upsertGithubConfig, syncGithubProject } from '@/services/projects';
 
 interface EditProjectGithubConfigProps {
     projectId: string;
+    readOnly?: boolean;
     repoOwner: string;
     setRepoOwner: (val: string) => void;
     repoNames: string;
@@ -21,6 +22,7 @@ interface EditProjectGithubConfigProps {
 
 export const EditProjectGithubConfig: React.FC<EditProjectGithubConfigProps> = ({
     projectId,
+    readOnly = false,
     repoOwner,
     setRepoOwner,
     repoNames,
@@ -95,6 +97,7 @@ export const EditProjectGithubConfig: React.FC<EditProjectGithubConfigProps> = (
                         <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--snaps-text-primary)' }}>Repository Owner</label>
                         <input
                             type="text"
+                            readOnly={readOnly}
                             value={repoOwner}
                             onChange={(e) => setRepoOwner(e.target.value)}
                             placeholder="e.g. microsoft"
@@ -110,6 +113,7 @@ export const EditProjectGithubConfig: React.FC<EditProjectGithubConfigProps> = (
                         <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--snaps-text-primary)' }}>Repository Names</label>
                         <input
                             type="text"
+                            readOnly={readOnly}
                             value={repoNames}
                             onChange={(e) => setRepoNames(e.target.value)}
                             placeholder="e.g. backend, frontend"
@@ -124,7 +128,7 @@ export const EditProjectGithubConfig: React.FC<EditProjectGithubConfigProps> = (
                     </div>
                 </div>
 
-                <div>
+                {!readOnly && <div>
                     <label className="flex items-center gap-1 text-xs font-semibold mb-1" style={{ color: 'var(--snaps-text-primary)' }}>
                         Personal Access Token (PAT)
                         <div className="relative group cursor-help flex items-center">
@@ -154,6 +158,7 @@ export const EditProjectGithubConfig: React.FC<EditProjectGithubConfigProps> = (
                     </p>
                 </div>
 
+                }
                 {syncStatus === 'failed' && <p role="alert">Não foi possível iniciar o sync. Confira suas permissões e tente novamente.</p>}
                 {lastSyncAt && (
                     <div className="text-xs mt-2" style={{ color: 'var(--snaps-text-secondary)' }}>
@@ -161,7 +166,7 @@ export const EditProjectGithubConfig: React.FC<EditProjectGithubConfigProps> = (
                     </div>
                 )}
 
-                <motion.button
+                {!readOnly && <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={handleSync}
@@ -176,7 +181,7 @@ export const EditProjectGithubConfig: React.FC<EditProjectGithubConfigProps> = (
                 >
                     <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
                     {isSyncing ? 'Triggering Sync...' : 'Sync with GitHub Now'}
-                </motion.button>
+                </motion.button>}
             </div>
         </motion.div>
     );

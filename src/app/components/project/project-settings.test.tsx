@@ -6,8 +6,14 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { ProjectSettings, SETTINGS_TABS } from './project-settings';
 import { useProjectRole } from '@/contexts/project-role-context';
+import { getAdoConfig } from '@/services/ado';
 import { getGithubConfig, getProject, getProjectApiKeys } from '@/services/projects';
 import { getProjectConfigEntries, getProjectEnvironments } from '@/services/projects';
+
+vi.mock('@/services/ado', async importOriginal => {
+    const original = await importOriginal<typeof import('@/services/ado')>();
+    return { ...original, getAdoConfig: vi.fn() };
+});
 
 vi.mock('@/services/projects', () => ({
     getProject: vi.fn(),
@@ -15,6 +21,7 @@ vi.mock('@/services/projects', () => ({
     getGithubConfig: vi.fn(),
     upsertGithubConfig: vi.fn(),
     syncGithubProject: vi.fn(),
+    disconnectGithub: vi.fn(),
     getProjectApiKeys: vi.fn(),
     createProjectApiKey: vi.fn(),
     revokeProjectApiKey: vi.fn(),
@@ -42,9 +49,9 @@ const papel = (permitidas: string[]) =>
 
 const abrir = (aba = 'general') =>
     render(
-        <MemoryRouter initialEntries={[`/project/p1/settings/${aba}`]}>
+        <MemoryRouter initialEntries={[aba.startsWith('?') ? `/project/p1/settings${aba}` : `/project/p1/settings/${aba}`]}>
             <Routes>
-                <Route path="/project/:projectId/settings/:tab" element={<ProjectSettings />} />
+                <Route path="/project/:projectId/settings/:tab?" element={<ProjectSettings />} />
                 <Route path="/project/:projectId" element={<div>workspace</div>} />
             </Routes>
         </MemoryRouter>
@@ -52,6 +59,7 @@ const abrir = (aba = 'general') =>
 
 beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(getAdoConfig).mockRejectedValue({ response: { status: 404 } });
     vi.mocked(getProject).mockResolvedValue({
         id: 'p1', name: 'Snaps', description: 'd', instructions: 'i', template: 'free',
     } as any);
@@ -70,11 +78,11 @@ describe('Hub de Settings (B3)', () => {
     // propria. Estava no mesmo painel que nome, descricao e template, e o
     // "Save changes" da Geral ficava logo abaixo de um painel que salva
     // sozinho — dois modelos de gravacao na mesma tela, indistinguiveis.
-    it('as cinco abas com conteudo real aparecem, e nenhuma outra', async () => {
+    it('as abas com conteúdo aparecem', async () => {
         abrir();
 
         const abas = await screen.findAllByRole('tab');
-        expect(abas.map((a) => a.textContent)).toEqual(['General', 'Config', 'Members', 'GitHub', 'API Keys']);
+        expect(abas.map((a) => a.textContent)).toEqual(['General', 'Config', 'Members', 'Integrations', 'Work types', 'API Keys']);
     });
 
     it('nao oferece aba do E22 nem como placeholder (C17/E19: aba vazia e botao morto)', async () => {
@@ -92,8 +100,15 @@ describe('Hub de Settings (B3)', () => {
         abrir('github');
 
         await waitFor(() =>
-            expect(screen.getByRole('tab', { name: /GitHub/ })).toHaveAttribute('aria-selected', 'true')
+            expect(screen.getByRole('tab', { name: /Integrations/ })).toHaveAttribute('aria-selected', 'true')
         );
+    });
+
+    it('mantém o link legado ?tab=github e mostra as duas integrações', async () => {
+        abrir('?tab=github');
+        expect(await screen.findByRole('tab', { name: 'Integrations' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { name: 'GitHub Integration' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Azure DevOps Integration' })).toBeVisible();
     });
 
     it('trocar de aba troca a URL, para o link continuar sendo copiavel', async () => {
@@ -110,7 +125,7 @@ describe('Hub de Settings (B3)', () => {
         abrir();
 
         const abas = await screen.findAllByRole('tab');
-        expect(abas.map((a) => a.textContent)).toEqual(['General', 'Config', 'GitHub', 'API Keys']);
+        expect(abas.map((a) => a.textContent)).toEqual(['General', 'Config', 'Integrations', 'Work types', 'API Keys']);
     });
 
     it('URL de uma aba que o papel nao alcanca cai na Geral, nao em tela vazia', async () => {
@@ -157,6 +172,6 @@ describe('Hub de Settings: rotas antigas (B3)', () => {
         // ja existe e ja tem conteudo. O rotulo deliberadamente NAO e
         // "Environments" — esse nome e requisito registrado do E22 e cobre
         // mais coisa do que este painel.
-        expect([...SETTINGS_TABS]).toEqual(['general', 'config', 'members', 'github', 'api-keys']);
+        expect([...SETTINGS_TABS]).toEqual(['general', 'config', 'members', 'integrations', 'work-types', 'api-keys']);
     });
 });

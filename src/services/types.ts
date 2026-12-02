@@ -78,6 +78,8 @@ export interface SnapCreate {
 }
 
 export interface Epic {
+    board_id?: string | null;
+    ado_board_link_id?: string | null;
     id: string;
     project_id: string;
     name: string;
@@ -87,6 +89,8 @@ export interface Epic {
 }
 
 export interface EpicCreate {
+    board_id?: string | null;
+    ado_board_link_id?: string | null;
     project_id: string;
     name: string;
     color: string;
@@ -103,11 +107,13 @@ export interface Task {
 }
 
 export interface Card {
+    feature_id?: string | null;
+    ado_board_link_id?: string | null;
     id: string;
     board_id: string;
     title: string;
     code?: string;
-    card_type?: 'feature' | 'bug' | 'support' | 'tech-debt' | 'refactor' | 'chore' | 'sprint_macro';
+    card_type?: string;
     description: string;
     status: string;
     priority: 'Low' | 'Medium' | 'High';

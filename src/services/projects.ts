@@ -55,6 +55,8 @@ export const upsertGithubConfig = async (projectId: string, data: GithubConfigCr
     return response.data;
 };
 
+export const disconnectGithub = (projectId: string) => api.delete(`/projects/${projectId}/github-config`);
+
 export const syncGithubProject = async (projectId: string): Promise<{ message: string }> => {
     const response = await api.post(`/projects/${projectId}/github-config/sync`);
     return response.data;
